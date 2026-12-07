@@ -11,6 +11,8 @@
 
     <modules>
         <module>Philosopher_supervised</module>
+        <module>superviseur-sans-verrou</module>
+        <module>superviseur-verrou</module>
         <module>philosopher-token</module>
         <module>philosophes-gates/monitor-service</module>
         <module>philosophes-gates/philosopher-service</module>
