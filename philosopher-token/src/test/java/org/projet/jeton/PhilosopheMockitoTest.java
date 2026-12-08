@@ -32,6 +32,7 @@ class PhilosopheMockitoTest {
         // par défaut un mock renvoie false, ce qui voudrait dire "envoi raté" :
         // on dit que tout passe, les tests de panne changent ça eux-mêmes
         when(messagerie.envoyer(anyInt(), anyString(), any())).thenReturn(true);
+        when(messagerie.envoyerJeton(anyInt(), any())).thenReturn(ResultatEnvoi.LIVRE);
     }
 
     private PhilosopheService philosophe(int id, int nombre) {
@@ -79,7 +80,7 @@ class PhilosopheMockitoTest {
         p0.recevoirDemande(demande); // la même, renvoyée après un délai
 
         assertEquals(1, demandesConnues(p0).size());
-        verify(messagerie, times(1)).envoyer(eq(1), eq("/jeton"), any());
+        verify(messagerie, times(1)).envoyerJeton(eq(1), any());
     }
 
     @Test
@@ -118,7 +119,7 @@ class PhilosopheMockitoTest {
     void finirDeMangerPrevientToutLeMonde() {
         PhilosopheService p0 = philosophe(0, 2);
         p0.demanderAManger();
-        p0.recevoirJeton(new MessageJeton(1, 1));
+        p0.recevoirJeton(new MessageJeton(1, 1, -1, 1));
         assertTrue(p0.essayerDeManger(0));
 
         p0.finirDeManger();
@@ -133,9 +134,9 @@ class PhilosopheMockitoTest {
         PhilosopheService p2 = philosophe(2, 5);
         p2.recevoirDemande(new Demande(4, 1, 2, 3));
 
-        ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
-        verify(messagerie).envoyer(eq(4), eq("/jeton"), message.capture());
-        assertEquals(new MessageJeton(2, 2), message.getValue());
+        ArgumentCaptor<MessageJeton> message = ArgumentCaptor.forClass(MessageJeton.class);
+        verify(messagerie).envoyerJeton(eq(4), message.capture());
+        assertEquals(new MessageJeton(2, 2, -1, 1), message.getValue());
         assertTrue(jetons(p2).isEmpty());
     }
 
@@ -148,10 +149,10 @@ class PhilosopheMockitoTest {
         p1.recevoirDemande(new Demande(2, 2, 0, 3));
 
         // F0 arrive chez lui : il doit le passer à P2, qui a demandé avant P3
-        p1.recevoirJeton(new MessageJeton(0, 0));
+        p1.recevoirJeton(new MessageJeton(0, 0, -1, 1));
 
-        verify(messagerie).envoyer(2, "/jeton", new MessageJeton(0, 1));
-        verify(messagerie, never()).envoyer(eq(3), eq("/jeton"), any());
+        verify(messagerie).envoyerJeton(2, new MessageJeton(0, 1, -1, 2));
+        verify(messagerie, never()).envoyerJeton(eq(3), any());
     }
 
     @Test
@@ -162,15 +163,15 @@ class PhilosopheMockitoTest {
         // c'est P3 qui le fera suivre
         p0.recevoirDemande(new Demande(2, 2, 0, 1));
 
-        verify(messagerie, times(1)).envoyer(anyInt(), eq("/jeton"), any());
-        verify(messagerie).envoyer(3, "/jeton", new MessageJeton(0, 0));
+        verify(messagerie, times(1)).envoyerJeton(anyInt(), any());
+        verify(messagerie).envoyerJeton(3, new MessageJeton(0, 0, -1, 1));
     }
 
     // --- erreurs d'envoi ---
 
     @Test
     void reprendSonJetonSiLeDestinataireNeRepondPas() {
-        when(messagerie.envoyer(eq(1), eq("/jeton"), any())).thenReturn(false);
+        when(messagerie.envoyerJeton(eq(1), any())).thenReturn(ResultatEnvoi.NON_LIVRE);
         FileDEnvois file = new FileDEnvois();
         PhilosopheService p0 = new PhilosopheService(messagerie, 0, 5, 3, file);
 
@@ -178,7 +179,7 @@ class PhilosopheMockitoTest {
         // le jeton est "en route" : plus chez P0
         assertTrue(jetons(p0).isEmpty());
 
-        file.executerUn(); // l'envoi échoue
+        file.executerUn(); // l'envoi échoue, et on est sûr que rien n'est arrivé
         // P1 est toujours le plus ancien à demander F0, donc P0 le reprend et retente aussitôt
         assertEquals(1, file.taille());
         assertTrue(jetons(p0).isEmpty());
@@ -188,19 +189,41 @@ class PhilosopheMockitoTest {
         file.executerUn();
         assertEquals(Set.of(0), jetons(p0));
         assertEquals(0, file.taille());
-        verify(messagerie, times(2)).envoyer(1, "/jeton", new MessageJeton(0, 0));
+        // chaque nouvel essai après une reprise porte un nouveau numéro
+        verify(messagerie).envoyerJeton(1, new MessageJeton(0, 0, -1, 1));
+        verify(messagerie).envoyerJeton(1, new MessageJeton(0, 0, -1, 2));
     }
 
     @Test
     void leDeuxiemeEssaiPasseApresUneCoupure() {
-        when(messagerie.envoyer(eq(1), eq("/jeton"), any())).thenReturn(false, true);
+        when(messagerie.envoyerJeton(eq(1), any())).thenReturn(ResultatEnvoi.NON_LIVRE, ResultatEnvoi.LIVRE);
         FileDEnvois file = new FileDEnvois();
         PhilosopheService p0 = new PhilosopheService(messagerie, 0, 5, 3, file);
 
         p0.recevoirDemande(new Demande(1, 1, 0, 1));
         file.executerTout();
 
-        verify(messagerie, times(2)).envoyer(1, "/jeton", new MessageJeton(0, 0));
+        verify(messagerie).envoyerJeton(1, new MessageJeton(0, 0, -1, 1));
+        verify(messagerie).envoyerJeton(1, new MessageJeton(0, 0, -1, 2));
+        assertTrue(jetons(p0).isEmpty());
+    }
+
+    @Test
+    void neReprendJamaisLeJetonSiLEnvoiEstIncertain() {
+        when(messagerie.envoyerJeton(eq(1), any())).thenReturn(ResultatEnvoi.INCERTAIN, ResultatEnvoi.LIVRE);
+        FileDEnvois file = new FileDEnvois();
+        PhilosopheService p0 = new PhilosopheService(messagerie, 0, 5, 3, file);
+
+        p0.recevoirDemande(new Demande(1, 1, 0, 1));
+        // la libération de P1 arrive : avec l'ancien code, P0 aurait repris F0 et l'aurait gardé
+        p0.recevoirLiberation(new Liberation(1, 1));
+        file.executerUn(); // incertain
+
+        assertTrue(jetons(p0).isEmpty(), "P0 ne doit pas reprendre un jeton peut-être livré");
+        assertEquals(1, file.taille());
+        file.executerTout();
+        // le renvoi est exactement le même message, avec le même numéro
+        verify(messagerie, times(2)).envoyerJeton(1, new MessageJeton(0, 0, -1, 1));
         assertTrue(jetons(p0).isEmpty());
     }
 }

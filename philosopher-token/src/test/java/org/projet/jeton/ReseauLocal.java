@@ -11,7 +11,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 // On peut aussi simuler des pannes :
 //  - enPanne : le philosophe ne répond plus, le message est perdu
 //  - reponsesPerdues : le message arrive bien, mais l'expéditeur croit que
-//    l'envoi a raté (comme un timeout alors que le message est passé)
+//    l'envoi a raté (comme un timeout alors que le message est passé) :
+//    pour un jeton, envoyerJeton répond alors INCERTAIN
 class ReseauLocal extends Messagerie {
 
     final Map<Integer, PhilosopheService> philosophes = new ConcurrentHashMap<>();
@@ -36,17 +37,26 @@ class ReseauLocal extends Messagerie {
 
     @Override
     public boolean envoyer(int destinataire, String chemin, Object message) {
+        return livrer(destinataire, chemin, message) == ResultatEnvoi.LIVRE;
+    }
+
+    @Override
+    public ResultatEnvoi envoyerJeton(int destinataire, MessageJeton message) {
+        return livrer(destinataire, "/jeton", message);
+    }
+
+    private ResultatEnvoi livrer(int destinataire, String chemin, Object message) {
         if (retardMaxMs > 0) {
             try {
                 Thread.sleep(ThreadLocalRandom.current().nextInt(retardMaxMs + 1));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return false;
+                return ResultatEnvoi.NON_LIVRE;
             }
         }
         PhilosopheService p = philosophes.get(destinataire);
         if (p == null || enPanne.contains(destinataire)) {
-            return false;
+            return ResultatEnvoi.NON_LIVRE;
         }
         switch (chemin) {
             case "/demande" -> p.recevoirDemande((Demande) message);
@@ -62,8 +72,8 @@ class ReseauLocal extends Messagerie {
             if (pendant != null) {
                 pendant.run();
             }
-            return false;
+            return ResultatEnvoi.INCERTAIN;
         }
-        return true;
+        return ResultatEnvoi.LIVRE;
     }
 }

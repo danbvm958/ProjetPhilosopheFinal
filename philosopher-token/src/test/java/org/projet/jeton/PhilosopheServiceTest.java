@@ -41,7 +41,7 @@ class PhilosopheServiceTest {
         List<FausseMessagerie.Envoi> jetonsEnvoyes = messagerie.envoisVers("/jeton");
         assertEquals(1, jetonsEnvoyes.size());
         assertEquals(1, jetonsEnvoyes.get(0).destinataire());
-        assertEquals(new MessageJeton(0, 0), jetonsEnvoyes.get(0).message());
+        assertEquals(new MessageJeton(0, 0, -1, 1), jetonsEnvoyes.get(0).message());
         assertTrue(jetons(p0).isEmpty());
     }
 
@@ -86,7 +86,7 @@ class PhilosopheServiceTest {
         p0.demanderAManger();
         assertFalse(p0.essayerDeManger(0));
 
-        p0.recevoirJeton(new MessageJeton(1, 1));
+        p0.recevoirJeton(new MessageJeton(1, 1, -1, 1));
         assertTrue(p0.essayerDeManger(0));
         assertEquals("MANGE", p0.resume().get("etat"));
         assertEquals(1, p0.resume().get("repas"));
@@ -111,7 +111,7 @@ class PhilosopheServiceTest {
         p1.demanderAManger();
         p1.recevoirDemande(new Demande(0, 1, 0, 1));
 
-        assertEquals(new MessageJeton(1, 1), messagerie.envoisVers("/jeton").get(0).message());
+        assertEquals(new MessageJeton(1, 1, -1, 1), messagerie.envoisVers("/jeton").get(0).message());
         assertEquals(0, messagerie.envoisVers("/jeton").get(0).destinataire());
     }
 
@@ -119,7 +119,7 @@ class PhilosopheServiceTest {
     void neDonneRienPendantLeRepasPuisRendLesJetons() {
         PhilosopheService p0 = philosophe(0, 2);
         p0.demanderAManger();
-        p0.recevoirJeton(new MessageJeton(1, 1));
+        p0.recevoirJeton(new MessageJeton(1, 1, -1, 1));
         assertTrue(p0.essayerDeManger(0));
 
         p0.recevoirDemande(new Demande(1, 2, 0, 1));
@@ -128,5 +128,53 @@ class PhilosopheServiceTest {
         p0.finirDeManger();
         assertEquals(2, messagerie.envoisVers("/jeton").size());
         assertTrue(jetons(p0).isEmpty());
+    }
+
+    // --- numéro de passage du jeton ---
+
+    @Test
+    void chaqueDonDuMemeJetonAUnNumeroPlusGrand() {
+        PhilosopheService p0 = philosophe(0, 5);
+        p0.recevoirDemande(new Demande(1, 1, 0, 1));
+        // F0 revient, puis repart chez P2
+        p0.recevoirLiberation(new Liberation(1, 1));
+        p0.recevoirJeton(new MessageJeton(0, 1, 1, 2));
+        p0.recevoirDemande(new Demande(2, 5, 0, 2));
+
+        List<FausseMessagerie.Envoi> envois = messagerie.envoisVers("/jeton");
+        assertEquals(1, ((MessageJeton) envois.get(0).message()).sequence());
+        assertEquals(3, ((MessageJeton) envois.get(1).message()).sequence());
+    }
+
+    @Test
+    void uneAncienneCopieDuJetonEstIgnoree() {
+        PhilosopheService p1 = philosophe(1, 5);
+        p1.recevoirJeton(new MessageJeton(0, 0, -1, 1));
+        p1.recevoirDemande(new Demande(2, 1, 0, 2)); // P1 fait suivre F0 (n°2)
+        assertEquals(Set.of(1), jetons(p1));
+
+        // la même copie n°1 arrive une deuxième fois (renvoi après un timeout)
+        p1.recevoirJeton(new MessageJeton(0, 0, -1, 1));
+
+        assertEquals(Set.of(1), jetons(p1));
+        assertEquals(1, messagerie.envoisVers("/jeton").size());
+    }
+
+    // --- libération transportée par le jeton (étape 1) ---
+
+    @Test
+    void leJetonArriveAvantLaLiberationDeLExpediteur() {
+        PhilosopheService p1 = philosophe(1, 3);
+        // P1 connaît la demande de P0 (h=1) mais n'a pas reçu sa libération
+        p1.recevoirDemande(new Demande(0, 1, 0, 1));
+        p1.demanderAManger();
+        messagerie.envois.clear();
+
+        // P0 a fini son repas h=1 et donne F0 à P1
+        p1.recevoirJeton(new MessageJeton(0, 0, 1, 1));
+
+        // P1 sait que la demande de P0 est finie : il ne lui renvoie pas F0
+        assertTrue(messagerie.envoisVers("/jeton").stream().noneMatch(e -> e.destinataire() == 0));
+        assertTrue(jetons(p1).contains(0));
     }
 }

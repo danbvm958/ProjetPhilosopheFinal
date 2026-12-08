@@ -21,6 +21,12 @@ class FausseMessagerie extends Messagerie {
         return true;
     }
 
+    @Override
+    public synchronized ResultatEnvoi envoyerJeton(int destinataire, MessageJeton message) {
+        envois.add(new Envoi(destinataire, "/jeton", message));
+        return ResultatEnvoi.LIVRE;
+    }
+
     synchronized List<Envoi> envoisVers(String chemin) {
         return envois.stream().filter(e -> e.chemin().equals(chemin)).toList();
     }

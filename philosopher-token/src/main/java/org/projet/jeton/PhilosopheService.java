@@ -40,6 +40,9 @@ public class PhilosopheService {
     private final Set<Integer> jetons = new HashSet<>();
     private final Map<Integer, Demande> demandes = new HashMap<>();
     private final Map<Integer, Integer> dernieresLiberations = new HashMap<>();
+    private int derniereLiberationEmise = -1;
+    // fourchette -> dernier numéro de passage vu ou envoyé pour son jeton (0 si aucun)
+    private final Map<Integer, Integer> sequences = new HashMap<>();
 
     @Autowired
     public PhilosopheService(Messagerie messagerie,
@@ -131,6 +134,7 @@ public class PhilosopheService {
             etat = "PENSE";
             demandes.remove(id);
             liberation = new Liberation(id, maDemande.horodatage());
+            derniereLiberationEmise = liberation.horodatage();
             log.info("[P{}] LIBERE F{} F{}", id, maDemande.fourchette1(), maDemande.fourchette2());
             maDemande = null;
         }
@@ -164,15 +168,24 @@ public class PhilosopheService {
 
     public void recevoirJeton(MessageJeton message) {
         synchronized (this) {
-            jetons.add(message.fourchette());
-            log.info("[P{}] reçoit le jeton F{} de P{}", id, message.fourchette(), message.expediteur());
+            int fourchette = message.fourchette();
+            // Un vieux numéro veut dire une copie déjà reçue (renvoi après un timeout) : on l'ignore
+            if (message.sequence() <= sequences.getOrDefault(fourchette, 0)) {
+                log.info("[P{}] ignore une ancienne copie du jeton F{} (n°{}) de P{}", id, fourchette, message.sequence(), message.expediteur());
+                return;
+            }
+            sequences.put(fourchette, message.sequence());
+            jetons.add(fourchette);
+            log.info("[P{}] reçoit le jeton F{} (n°{}) de P{}", id, fourchette, message.sequence(), message.expediteur());
+            // le jeton peut arriver avant la libération de l'expéditeur : on la prend en compte tout de suite
+            recevoirLiberation(new Liberation(message.expediteur(), message.derniereLibe()));
         }
         redistribuer();
     }
 
     // Chaque jeton part vers la plus ancienne demande qui en a besoin (sauf si on mange)
     private void redistribuer() {
-        List<int[]> aEnvoyer = new ArrayList<>();
+        List<EnvoiJeton> aEnvoyer = new ArrayList<>();
         synchronized (this) {
             if (etat.equals("MANGE")) {
                 return;
@@ -181,14 +194,21 @@ public class PhilosopheService {
                 Demande prioritaire = plusAnciennePour(fourchette);
                 if (prioritaire != null && prioritaire.idPhilo() != id) {
                     jetons.remove(fourchette);
-                    aEnvoyer.add(new int[]{fourchette, prioritaire.idPhilo()});
-                    log.info("[P{}] donne le jeton F{} à P{} (h={})", id, fourchette, prioritaire.idPhilo(), prioritaire.horodatage());
+                    // le message est entièrement fixé ici, sous le verrou : nouveau numéro de passage
+                    // et dernière libération connue au moment du don
+                    int sequence = sequences.merge(fourchette, 1, Integer::sum);
+                    MessageJeton message = new MessageJeton(fourchette, id, derniereLiberationEmise, sequence);
+                    aEnvoyer.add(new EnvoiJeton(prioritaire.idPhilo(), message));
+                    log.info("[P{}] donne le jeton F{} (n°{}) à P{} (h={})", id, fourchette, sequence, prioritaire.idPhilo(), prioritaire.horodatage());
                 }
             }
         }
-        for (int[] envoi : aEnvoyer) {
-            envoyerJeton(envoi[0], envoi[1]);
+        for (EnvoiJeton envoi : aEnvoyer) {
+            envoyerJeton(envoi.destinataire(), envoi.message());
         }
+    }
+
+    private record EnvoiJeton(int destinataire, MessageJeton message) {
     }
 
     private Demande plusAnciennePour(int fourchette) {
@@ -201,15 +221,26 @@ public class PhilosopheService {
         return meilleure;
     }
 
-    private void envoyerJeton(int fourchette, int destinataire) {
+    private void envoyerJeton(int destinataire, MessageJeton message) {
         envois.execute(() -> {
-            boolean ok = messagerie.envoyer(destinataire, "/jeton", new MessageJeton(fourchette, id));
-            if (!ok) {
-                log.warn("[P{}] P{} injoignable, je reprends le jeton F{}", id, destinataire, fourchette);
-                synchronized (this) {
-                    jetons.add(fourchette);
+            int fourchette = message.fourchette();
+            switch (messagerie.envoyerJeton(destinataire, message)) {
+                case LIVRE -> {
                 }
-                redistribuer();
+                case NON_LIVRE -> {
+                    // sûr que le message n'est pas arrivé : on peut reprendre le jeton sans créer de doublon
+                    log.warn("[P{}] P{} injoignable, je reprends le jeton F{}", id, destinataire, fourchette);
+                    synchronized (this) {
+                        jetons.add(fourchette);
+                    }
+                    redistribuer();
+                }
+                case INCERTAIN -> {
+                    // le jeton est peut-être déjà chez le destinataire : on ne le reprend jamais,
+                    // on renvoie le même message (même numéro), qu'il ignorera s'il l'a déjà reçu
+                    log.warn("[P{}] pas sûr que P{} ait reçu le jeton F{} (n°{}), je le renvoie", id, destinataire, fourchette, message.sequence());
+                    envoyerJeton(destinataire, message);
+                }
             }
         });
     }

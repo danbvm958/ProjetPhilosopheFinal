@@ -65,10 +65,11 @@ class MessagerieResilienceTest {
         Messagerie messagerie = new Messagerie(portLibre);
 
         long debut = System.currentTimeMillis();
-        boolean ok = messagerie.envoyer(0, "/jeton", new MessageJeton(0, 1));
+        ResultatEnvoi resultat = messagerie.envoyerJeton(0, new MessageJeton(0, 1, -1, 1));
         long duree = System.currentTimeMillis() - debut;
 
-        assertFalse(ok);
+        // connexion refusée : on est sûr que rien n'est arrivé
+        assertEquals(ResultatEnvoi.NON_LIVRE, resultat);
         // 3 essais avec 0,5 s + 1 s + 1,5 s de pause : il a bien insisté avant d'abandonner
         assertTrue(duree >= 2500, "abandon trop rapide : " + duree + " ms");
     }
@@ -80,24 +81,33 @@ class MessagerieResilienceTest {
             echange.sendResponseHeaders(code, -1);
         });
 
-        assertTrue(messagerie.envoyer(0, "/jeton", new MessageJeton(3, 1)));
+        assertEquals(ResultatEnvoi.LIVRE, messagerie.envoyerJeton(0, new MessageJeton(3, 1, -1, 1)));
         assertEquals(2, appelsRecus.get());
         assertTrue(dernierCorps.contains("\"fourchette\":3"), dernierCorps);
     }
 
     // Le faux philosophe reçoit bien le message mais met 2,5 s à répondre,
-    // alors que Messagerie n'attend que 2 s. C'est l'origine de la faille du jeton en double
-    // (voir ResilienceJetonsTest) : le message est arrivé 3 fois, et pourtant envoyer() dit false.
+    // alors que Messagerie n'attend que 2 s : le message est arrivé 3 fois.
+    // Le résultat doit être INCERTAIN (et pas NON_LIVRE), sinon l'expéditeur reprendrait
+    // un jeton qui est déjà chez le destinataire (voir ResilienceJetonsTest).
     @Test
-    void unPhilosopheTropLentRecoitLeMessageMaisLEnvoiEstConsidereRate() throws Exception {
+    void unPhilosopheTropLentRecoitLeMessageEtLEnvoiEstIncertain() throws Exception {
         Messagerie messagerie = messagerieVers((echange, numero) -> {
             Thread.sleep(2500);
             echange.sendResponseHeaders(200, -1);
         });
 
-        boolean ok = messagerie.envoyer(0, "/jeton", new MessageJeton(0, 1));
+        ResultatEnvoi resultat = messagerie.envoyerJeton(0, new MessageJeton(0, 1, -1, 1));
 
-        assertFalse(ok);
+        assertEquals(ResultatEnvoi.INCERTAIN, resultat);
         assertEquals(3, appelsRecus.get());
+    }
+
+    // 400 : le contrôleur refuse le message sans appeler le service, le jeton n'est pas arrivé
+    @Test
+    void unMessageRefuseEstNonLivre() throws Exception {
+        Messagerie messagerie = messagerieVers((echange, numero) -> echange.sendResponseHeaders(400, -1));
+
+        assertEquals(ResultatEnvoi.NON_LIVRE, messagerie.envoyerJeton(0, new MessageJeton(0, 1, -1, 1)));
     }
 }

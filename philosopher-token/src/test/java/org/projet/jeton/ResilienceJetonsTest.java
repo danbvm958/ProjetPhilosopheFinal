@@ -89,14 +89,13 @@ class ResilienceJetonsTest {
         assertEquals(Set.of(0), jetons(p0));
     }
 
-    // FAILLE trouvée par les tests : si le jeton arrive mais que la réponse HTTP se perd
-    // (timeout côté expéditeur), l'expéditeur croit que l'envoi a raté et reprend le jeton.
-    // Messagerie réessaie pendant ~9 s avant d'abandonner : P1 a largement le temps de manger
-    // et de libérer. Quand P0 reprend F0, plus personne ne le demande, il le garde...
-    // et P1 a toujours le sien. Il y a deux exemplaires de F0, pour de bon.
-    // Si ce test se met à échouer, c'est sans doute que la faille a été corrigée.
+    // Ancienne FAILLE : si le jeton arrive mais que la réponse HTTP se perd (timeout côté
+    // expéditeur), l'expéditeur croyait que l'envoi avait raté et reprenait le jeton,
+    // pendant que P1 avait mangé avec : deux exemplaires de F0.
+    // Correction : un envoi incertain n'est jamais repris, il est renvoyé avec le même numéro,
+    // et P1 ignore cette copie qu'il a déjà reçue.
     @Test
-    void failleUnTimeoutApresLivraisonDupliqueLeJeton() {
+    void unTimeoutApresLivraisonNeDupliquePlusLeJeton() {
         FileDEnvois fileP0 = new FileDEnvois();
         PhilosopheService p0 = brancher(0, fileP0);
         PhilosopheService p1 = brancher(1, Runnable::run);
@@ -107,14 +106,14 @@ class ResilienceJetonsTest {
             assertTrue(p1.essayerDeManger(0), "P1 mange avec le F0 qu'il vient de recevoir");
             p1.finirDeManger(); // sa libération arrive chez P0
         };
-        fileP0.executerUn(); // F0 arrive chez P1, mais P0 pense que c'est raté
+        fileP0.executerUn(); // F0 arrive chez P1, mais P0 ne sait pas si c'est passé
 
-        assertTrue(jetons(p0).contains(0), "P0 a repris F0");
-        assertTrue(jetons(p1).contains(0), "P1 a gardé F0");
-        // et rien n'est prévu pour corriger ça
-        assertEquals(0, fileP0.taille());
-        // Avec 2 philosophes les copies finissent par se rejoindre (les jetons sont un Set),
-        // mais avec 3 ou plus, P0 et P1 peuvent donner chacun leur F0 à deux philosophes
-        // différents, qui mangeront avec la même fourchette.
+        assertFalse(jetons(p0).contains(0), "P0 ne reprend pas F0");
+        assertTrue(jetons(p1).contains(0), "P1 a F0");
+        assertEquals(1, fileP0.taille(), "P0 renvoie le même message");
+
+        fileP0.executerTout(); // la copie arrive une deuxième fois chez P1, qui l'ignore
+        assertFalse(jetons(p0).contains(0));
+        assertEquals(Set.of(0, 1), jetons(p1));
     }
 }

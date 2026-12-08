@@ -36,7 +36,7 @@ class PhilosopheControllerTest {
     @Test
     void recoitUnJeton() throws Exception {
         mvc.perform(post("/jeton").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fourchette\":3,\"expediteur\":3}"))
+                        .content("{\"fourchette\":3,\"expediteur\":3,\"derniereLibe\":-1,\"sequence\":1}"))
                 .andExpect(status().isOk());
 
         mvc.perform(get("/etat"))
