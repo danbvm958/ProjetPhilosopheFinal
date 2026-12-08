@@ -22,7 +22,7 @@ Ctrl+C arrête tout. Les deux versions utilisent le port 8080, il faut donc en l
 
 ## Partie 1 : philosophes gâtés (tests de démonstration)
 
-Commandes PowerShell, à adapter si besoin : `$racine = "C:\dev\PhilosopheProject\philosophes-gates"`. Chaque étape indique le résultat attendu.
+Commandes PowerShell, à adapter si besoin : `$racine = "C:\dev\ProjetPhilosopheFinal\philosophes-gates"`. Chaque étape indique le résultat attendu.
 
 <details>
 <summary>Afficher les 6 scénarios (0 à 5)</summary>
@@ -38,17 +38,17 @@ Get-CimInstance Win32_Process -Filter "Name='java.exe'" |
 Terminal A (moniteur)
 ```powershell
 chcp 65001
-cd C:\dev\PhilosopheProject\philosophes-gates\monitor-service
+cd C:\dev\ProjetPhilosopheFinal\philosophes-gates\monitor-service
 mvn spring-boot:run
 ```
 Terminal B
 ```powershell
-cd C:\dev\PhilosopheProject\philosophes-gates\philosopher-service
+cd C:\dev\ProjetPhilosopheFinal\philosophes-gates\philosopher-service
 mvn spring-boot:run "-Dspring-boot.run.arguments=--philosophe.id=1"
 ```
 Terminal C
 ```powershell
-cd C:\dev\PhilosopheProject\philosophes-gates\philosopher-service
+cd C:\dev\ProjetPhilosopheFinal\philosophes-gates\philosopher-service
 mvn spring-boot:run "-Dspring-boot.run.arguments=--philosophe.id=2"
 ```
 Attendu : P1 et P2, 0 manquant, max simultanés = 2.
@@ -78,7 +78,7 @@ Attendu : P99 toujours `EATING`, 1 manquant.
 ### 5. Cinq philosophes d'un coup
 Moniteur lancé, dans le terminal B (arrêter d'abord son philosophe) :
 ```powershell
-cd C:\dev\PhilosopheProject\philosophes-gates\philosopher-service
+cd C:\dev\ProjetPhilosopheFinal\philosophes-gates\philosopher-service
 mvn -q package -DskipTests
 1..5 | ForEach-Object { Start-Process java -ArgumentList "-jar","target\philosopher-service-1.0.jar","--philosophe.id=$_" }
 ```
@@ -134,7 +134,7 @@ Les tests ont trouvé une faille dans le protocole : si un jeton arrive mais que
 
 ### 0. Préparation et lancement de 3 Workers + le Master
 ```powershell
-cd C:\dev\PhilosopheProject\master-worker
+cd C:\dev\ProjetPhilosopheFinal\master-worker
 $jar = "philosopher-service\target\philosopher-service-0.1.0-SNAPSHOT.jar"
 
 1..3 | ForEach-Object {
