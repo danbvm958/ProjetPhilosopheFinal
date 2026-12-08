@@ -1,0 +1,21 @@
+include:
+  - ../kafka.yml 
+
+services:
+  moniteur:
+    build: monitor-service
+
+  philosophe-1:
+    build: philosopher-service
+    environment:
+      PHILOSOPHE_ID: 1
+
+  philosophe-2:
+    build: philosopher-service
+    environment:
+      PHILOSOPHE_ID: 2
+
+  philosophe-3:
+    build: philosopher-service
+    environment:
+      PHILOSOPHE_ID: 3

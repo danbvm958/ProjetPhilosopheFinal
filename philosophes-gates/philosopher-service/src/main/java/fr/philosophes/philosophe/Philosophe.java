@@ -6,6 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.kafka.core.KafkaTemplate;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Component
 public class Philosophe implements CommandLineRunner {
@@ -15,6 +19,14 @@ public class Philosophe implements CommandLineRunner {
 
     @Value("${moniteur.url}")
     private String urlMoniteur;
+    @Value("${moniteur.kafka:false}")
+    private boolean bkafka;
+
+    @Autowired
+    private KafkaTemplate<String, String> kafka;
+
+    @Autowired
+    private ObjectMapper json;
 
     @Value("${duree.min}")
     private int dureeMin;
@@ -45,8 +57,13 @@ public class Philosophe implements CommandLineRunner {
         Evenement evenement = new Evenement(id, type, horloge);
         System.out.println("P" + id + " -> " + type + " (horloge = " + horloge + ")");
         try {
-            restTemplate.postForObject(urlMoniteur, evenement, String.class);
-        } catch (Exception e) {
+            if (bkafka) {
+                            
+                            kafka.send("evenements", String.valueOf(id), json.writeValueAsString(evenement));
+                        } else {
+                            restTemplate.postForObject(urlMoniteur, evenement, String.class);
+                        }
+                        } catch (Exception e) {
             System.out.println("Moniteur injoignable : " + e.getMessage());
         }
     }
