@@ -45,7 +45,6 @@ public class MessagerieKafka extends Messagerie {
             Thread.currentThread().interrupt();
             return ResultatEnvoi.INCERTAIN;
         } catch (Exception e) {
-            // Pas de confirmation : le message est peut-être stocké quand même, donc on ne reprend pas le jeton
             return ResultatEnvoi.INCERTAIN;
         }
     }
