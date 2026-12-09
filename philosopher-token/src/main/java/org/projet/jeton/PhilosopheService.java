@@ -236,8 +236,6 @@ public class PhilosopheService {
                     redistribuer();
                 }
                 case INCERTAIN -> {
-                    // le jeton est peut-être déjà chez le destinataire : on ne le reprend jamais,
-                    // on renvoie le même message (même numéro), qu'il ignorera s'il l'a déjà reçu
                     log.warn("[P{}] pas sûr que P{} ait reçu le jeton F{} (n°{}), je le renvoie", id, destinataire, fourchette, message.sequence());
                     envoyerJeton(destinataire, message);
                 }

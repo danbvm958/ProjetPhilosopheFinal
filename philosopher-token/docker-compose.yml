@@ -1,0 +1,42 @@
+include:
+  - ../kafka.yml
+
+x-philosophe: &philosophe
+  build: .
+  depends_on:
+    - kafka
+  environment: &env
+    SPRING_PROFILES_ACTIVE: kafka
+    SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    PHILO_NOMBRE: 5
+
+services:
+  philosophe-0:
+    <<: *philosophe
+    environment:
+      <<: *env
+      PHILO_ID: 0
+
+  philosophe-1:
+    <<: *philosophe
+    environment:
+      <<: *env
+      PHILO_ID: 1
+
+  philosophe-2:
+    <<: *philosophe
+    environment:
+      <<: *env
+      PHILO_ID: 2
+
+  philosophe-3:
+    <<: *philosophe
+    environment:
+      <<: *env
+      PHILO_ID: 3
+
+  philosophe-4:
+    <<: *philosophe
+    environment:
+      <<: *env
+      PHILO_ID: 4

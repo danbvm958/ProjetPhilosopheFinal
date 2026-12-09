@@ -1,0 +1,5 @@
+services:
+  superviseur:
+    build: .
+    ports:
+      - "8091:8091"
