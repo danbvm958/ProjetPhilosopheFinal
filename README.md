@@ -135,6 +135,7 @@ Les tests ont trouvé une faille dans le protocole : si un jeton arrive mais que
 ### 0. Préparation et lancement de 3 Workers + le Master
 ```powershell
 cd C:\dev\ProjetPhilosopheFinal\master-worker
+mvn -q package -DskipTests
 $jar = "philosopher-service\target\philosopher-service-0.1.0-SNAPSHOT.jar"
 
 1..3 | ForEach-Object {
